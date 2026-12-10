@@ -17,9 +17,10 @@ button:focus-visible, input:focus-visible, .dropzone:focus-within { outline: 3px
 .shell { width: min(1100px, calc(100% - 48px)); margin-inline: auto; }
 .topbar { background: #fff; border-bottom: 1px solid var(--border); }
 .topbar-inner { height: 62px; display: flex; align-items: center; justify-content: space-between; }
+.page-links { display: flex; align-items: center; gap: 14px; font-size: 13px; }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 750; letter-spacing: -.025em; }
 .brand-icon { display: grid; place-items: center; width: 31px; height: 31px; border-radius: 8px; color: white; background: var(--blue); font-size: 23px; line-height: 1; }
-.local { display: flex; align-items: center; gap: 7px; color: #315e58; background: #edf8f3; border: 1px solid #d9efe5; padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 650; }
+.local { align-items: center; gap: 7px; color: #315e58; background: #edf8f3; border: 1px solid #d9efe5; padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 650; }
 .local i { width: 7px; height: 7px; border-radius: 50%; background: #23885d; }
 .hero { position: relative; isolation: isolate; overflow: hidden; margin-top: 28px; min-height: 215px; padding: 30px 34px; display: flex; align-items: center; border-radius: 18px; background: linear-gradient(110deg, #122744, #173764 77%, #194982); color: white; }
 .hero-copy { position: relative; z-index: 1; }

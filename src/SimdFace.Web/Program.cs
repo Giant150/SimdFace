@@ -98,6 +98,27 @@ app.MapPost("/api/face/register", async (HttpRequest request) =>
         return Results.BadRequest(new { error.Message });
     }
 });
+app.MapPost("/api/face/init", async (HttpRequest request) =>
+{
+    string path = request.Query.TryGetValue("path", out var _path) ? _path.ToString() : "./images";
+    string backend = request.Query.TryGetValue("backend", out var requested) ? requested.ToString() : "cpu";
+    if (backend is not ("cpu" or "vulkan"))
+        return Results.BadRequest(new { Message = "请选择 CPU 或 Vulkan。" });
+    float score = ReadThreshold(request, "score", FaceDetector.DefaultScoreThreshold, 0);
+    if (score == 0)
+        throw new InvalidDataException("检测阈值必须大于 0。");
+    var cancellation = request.HttpContext.RequestAborted;
+    try
+    {
+        var data = new FaceBatchInitModel(path, backend, score, cancellation);
+        await search.BatchInitAsync(data);
+        return Results.Json(new { Message = "批量初始化成功" });
+    }
+    catch (Exception error)
+    {
+        return Results.BadRequest(new { error.Message });
+    }
+});
 app.MapPost("/api/face/search", async (HttpRequest request) =>
 {
     string backend = request.Query.TryGetValue("backend", out var requested) ? requested.ToString() : "cpu";

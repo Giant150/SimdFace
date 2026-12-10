@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="ZEQPFace 人脸识别">
+  <title>ZEQPFace · 人脸识别</title>
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="search.css">
+  <script type="module" src="search.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a href="/" class="brand"><span class="brand-icon" aria-hidden="true">⌖</span>ZEQPFace</a>
+      <a href="/">返回照片测试台</a>
+    </div>
+  </header>
+  <main class="shell search-shell">
+    <section class="page-heading" aria-labelledby="page-title">
+      <span class="eyebrow">ZEQPFace / FACE SEARCH</span>
+      <h1 id="page-title">人脸识别</h1>
+      <p>先注册一张正面人脸照片，再打开摄像头进行实时识别。注册信息仅保存在当前服务进程中。</p>
+    </section>
+
+    <div class="search-grid">
+      <section class="workbench panel" aria-labelledby="register-title">
+        <div class="panel-heading">
+          <span class="step">01</span>
+          <div><h2 id="register-title">人脸注册</h2><p>照片中需恰好包含一张清晰人脸。</p></div>
+        </div>
+        <form id="register-form">
+          <label class="field-label" for="person-name">姓名</label>
+          <input id="person-name" name="name" type="text" maxlength="100" autocomplete="name" placeholder="输入姓名" required>
+
+          <label class="field-label" for="register-photo">人脸照片</label>
+          <input id="register-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" required>
+          <small class="field-hint">支持 JPG、PNG、WebP，单张最大 64 MiB。</small>
+          <figure id="register-photo-preview" class="photo-preview" hidden>
+            <img id="register-photo-image" alt="待注册的人脸照片预览">
+            <figcaption id="register-photo-caption"></figcaption>
+          </figure>
+
+          <label class="field-label" for="register-backend">推理设备</label>
+          <select id="register-backend" name="backend">
+            <option value="cpu">后端 CPU</option>
+            <option value="vulkan">后端 GPU（Vulkan）</option>
+          </select>
+
+          <label class="field-label" for="register-score">检测阈值</label>
+          <input id="register-score" name="score" type="number" min="0.001" max="1" step="any" value="0.8" required>
+          <small class="field-hint">取值范围：(0, 1]，值越高检测越严格。</small>
+
+          <button id="register-submit" class="primary form-submit" type="submit">注册人脸 <span aria-hidden="true">→</span></button>
+        </form>
+        <div id="register-result" class="results" data-state="idle" role="status" aria-live="polite" aria-atomic="true">
+          <div id="register-mark" class="result-mark" aria-hidden="true">◎</div>
+          <div><strong id="register-title-result">等待注册</strong><p id="register-detail">填写姓名并选择一张人脸照片。</p></div>
+        </div>
+      </section>
+
+      <section class="workbench panel" aria-labelledby="recognition-title">
+        <div class="panel-heading">
+          <span class="step">02</span>
+          <div><h2 id="recognition-title">实时识别</h2><p>摄像头画面会按间隔发送到当前服务进行比对。</p></div>
+        </div>
+        <div id="camera-view" class="camera-view" data-state="idle">
+          <video id="camera" autoplay playsinline muted></video>
+          <div id="camera-placeholder">摄像头未打开</div>
+          <div class="camera-prompt" role="status" aria-live="polite" aria-atomic="true">
+            <strong id="camera-status">等待开始</strong>
+            <span id="camera-instruction">注册成功后即可开始识别。</span>
+          </div>
+        </div>
+        <form id="search-form" class="camera-form">
+          <label class="field-label" for="search-backend">推理设备</label>
+          <select id="search-backend" name="backend">
+            <option value="cpu">后端 CPU</option>
+            <option value="vulkan">后端 GPU（Vulkan）</option>
+          </select>
+
+          <label class="field-label" for="search-score">检测阈值</label>
+          <input id="search-score" name="score" type="number" min="0.001" max="1" step="any" value="0.8" required>
+
+          <label class="field-label" for="match-threshold">同人阈值</label>
+          <input id="match-threshold" name="threshold" type="number" min="0" max="1" step="any" placeholder="0.68（默认）">
+
+          <div class="camera-actions">
+            <button id="camera-start" class="primary" type="submit">开始识别</button>
+            <button id="camera-capture" class="secondary" type="button" disabled>拍照</button>
+            <button id="camera-stop" class="secondary" type="button" disabled>停止</button>
+          </div>
+        </form>
+        <div id="search-result" class="results" data-state="idle" aria-live="polite" aria-atomic="true">
+          <div class="result-mark" aria-hidden="true">◎</div>
+          <div><strong id="identity-name">尚未识别</strong><p id="identity-detail">识别到已注册的人脸后，会在此显示姓名。</p></div>
+        </div>
+      </section>
+    </div>
+    <footer><span>人脸照片仅用于当前服务中的特征注册，不写入磁盘。</span><span>ZEQPFace 0.1.0</span></footer>
+  </main>
+</body>
+</html>

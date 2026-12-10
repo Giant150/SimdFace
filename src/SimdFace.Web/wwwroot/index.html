@@ -12,7 +12,10 @@
   <header class="topbar">
     <div class="shell topbar-inner">
       <div class="brand"><span class="brand-icon" aria-hidden="true">⌖</span>ZEQPFace</div>
-      <a id="camera-link" class="local" href="verify.html" hidden>人脸活体核验 →</a>
+      <nav class="page-links" aria-label="页面导航">
+        <a class="local" href="search.html">人脸识别</a>
+        <a id="camera-link" class="local" href="verify.html" hidden>人脸活体核验 →</a>
+      </nav>
     </div>
   </header>
   <main class="shell">
@@ -21,7 +24,7 @@
         <span class="eyebrow">ZEQPFace / WEB LAB</span>
         <h1 id="page-title">人脸识别测试台</h1>
         <p>上传照片查看人脸框和五点定位，或用两张照片测试 1:1 比对。</p>
-        <div class="stack"><span>.NET 10</span><span>YuNet + SFace</span><span id="engine-label">CPU SIMD</span></div>
+        <div class="stack"><span>.NET 10</span><span id="engine-label">CPU SIMD</span></div>
       </div>
       <svg class="hero-art" viewBox="0 0 260 200" fill="none" aria-hidden="true">
         <circle cx="130" cy="100" r="96"/><circle cx="130" cy="100" r="74"/>

@@ -50,7 +50,38 @@ public class FaceSearchService
             var models = GetModels(model.Backend);
             float[] embedding = ExtractEmbedding(image, model.Name, model.ScoreThreshold, models.Detector, models.Recognizer, model.CancellationToken);
             model.CancellationToken.ThrowIfCancellationRequested();
+            if (faceManage.ContainsKey(model.Name))
+            {
+                faceManage[model.Name] = embedding;
+                return true;
+            }
             return faceManage.TryAdd(model.Name, embedding);
+        }, model.CancellationToken);
+    }
+
+    /// <summary>
+    /// 人脸批量初始化
+    /// </summary>
+    /// <param name="model"></param>
+    /// <returns></returns>
+    public Task BatchInitAsync(FaceBatchInitModel model)
+    {
+        var files = Directory.GetFiles(model.Path, "*.*", SearchOption.TopDirectoryOnly)
+            .Where(f => f.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        ValidateBackend(model.Backend);
+        return Task.Run(() =>
+        {
+            var models = GetModels(model.Backend);
+            foreach (var file in files)
+            {
+                var name = Path.GetFileNameWithoutExtension(file);
+                if (faceManage.ContainsKey(name)) continue;
+                model.CancellationToken.ThrowIfCancellationRequested();
+                var image = CopyAndValidate(File.ReadAllBytes(file));
+                float[] embedding = ExtractEmbedding(image, name, model.ScoreThreshold, models.Detector, models.Recognizer, model.CancellationToken);
+                faceManage.TryAdd(name, embedding);
+            }
         }, model.CancellationToken);
     }
 
@@ -127,6 +158,19 @@ public class FaceSearchService
 public sealed record FaceRegisterModel(
     string Name,
     ReadOnlyMemory<byte> File,
+    string Backend,
+    float ScoreThreshold = FaceDetector.DefaultScoreThreshold,
+    CancellationToken CancellationToken = default);
+
+/// <summary>
+/// 人脸批量注册
+/// </summary>
+/// <param name="Path">文件路径</param>
+/// <param name="Backend">cpu 或 vulkan</param>
+/// <param name="ScoreThreshold">检测置信度的下限，取值范围为 (0, 1]。</param>
+/// <param name="CancellationToken">取消令牌</param>
+public sealed record FaceBatchInitModel(
+    string Path,
     string Backend,
     float ScoreThreshold = FaceDetector.DefaultScoreThreshold,
     CancellationToken CancellationToken = default);
