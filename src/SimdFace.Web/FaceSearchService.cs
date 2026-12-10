@@ -2,8 +2,6 @@
 using SimdFace;
 using SimdFace.Imaging;
 
-namespace SimdFace.Web;
-
 /// <summary>
 /// 人脸搜索与注册
 /// </summary>
@@ -32,70 +30,50 @@ public class FaceSearchService
         this.vulkanModels = vulkanModels;
     }
 
-    /// <summary>
-    /// 人脸注册
-    /// </summary>
-    /// <param name="name">用于搜索结果的唯一名称（忽略大小写）。</param>
-    /// <param name="file">编码后且恰好包含一张人脸的图像。</param>
-    /// <param name="cancellationToken">取消注册操作的令牌。</param>
-    /// <returns>成功新增名称时为 <see langword="true"/>；名称已注册时为 <see langword="false"/>。</returns>
-    public Task<bool> RegistAsync(string name, ReadOnlySpan<byte> file, CancellationToken cancellationToken = default)
-        => RegistAsync(name, file, "cpu", cancellationToken);
-
     /// <summary>使用指定推理后端注册人脸。</summary>
     /// <param name="name">用于搜索结果的唯一名称（忽略大小写）。</param>
     /// <param name="file">编码后且恰好包含一张人脸的图像。</param>
     /// <param name="backend">请求的推理后端：<c>cpu</c> 或 <c>vulkan</c>。</param>
     /// <param name="cancellationToken">取消注册操作的令牌。</param>
     /// <returns>成功新增名称时为 <see langword="true"/>；名称已注册时为 <see langword="false"/>。</returns>
-    public Task<bool> RegistAsync(string name, ReadOnlySpan<byte> file, string backend,
-        CancellationToken cancellationToken = default)
+    public Task<bool> RegistAsync(FaceRegisterModel model)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        ValidateBackend(backend);
-        cancellationToken.ThrowIfCancellationRequested();
-        var image = CopyAndValidate(file);
+        ArgumentException.ThrowIfNullOrWhiteSpace(model.Name);
+        ValidateBackend(model.Backend);
+        model.CancellationToken.ThrowIfCancellationRequested();
+        var image = CopyAndValidate(model.File.Span);
         return Task.Run(() =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (faceManage.ContainsKey(name))
+            model.CancellationToken.ThrowIfCancellationRequested();
+            if (faceManage.ContainsKey(model.Name))
                 return false;
-            var models = GetModels(backend);
-            float[] embedding = ExtractEmbedding(image, name, models.Detector, models.Recognizer, cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            return faceManage.TryAdd(name, embedding);
-        }, cancellationToken);
+            var models = GetModels(model.Backend);
+            float[] embedding = ExtractEmbedding(image, model.Name, model.ScoreThreshold, models.Detector, models.Recognizer, model.CancellationToken);
+            model.CancellationToken.ThrowIfCancellationRequested();
+            return faceManage.TryAdd(model.Name, embedding);
+        }, model.CancellationToken);
     }
-
-    /// <summary>
-    /// 人脸搜索
-    /// </summary>
-    /// <param name="file">编码后且恰好包含一张人脸的图像。</param>
-    /// <param name="cancellationToken">取消搜索操作的令牌。</param>
-    /// <returns>最高相似度达到核验阈值的名称；没有匹配项时为空字符串。</returns>
-    public Task<string> SearchAsync(ReadOnlySpan<byte> file, CancellationToken cancellationToken = default)
-        => SearchAsync(file, "cpu", cancellationToken);
 
     /// <summary>使用指定推理后端搜索已注册的人脸。</summary>
     /// <param name="file">编码后且恰好包含一张人脸的图像。</param>
     /// <param name="backend">请求的推理后端：<c>cpu</c> 或 <c>vulkan</c>。</param>
     /// <param name="cancellationToken">取消搜索操作的令牌。</param>
     /// <returns>最高相似度达到核验阈值的名称；没有匹配项时为空字符串。</returns>
-    public Task<string> SearchAsync(ReadOnlySpan<byte> file, string backend, CancellationToken cancellationToken = default)
+    public Task<string> SearchAsync(FaceSearchModel model)
     {
-        ValidateBackend(backend);
-        cancellationToken.ThrowIfCancellationRequested();
-        var image = CopyAndValidate(file);
+        ValidateBackend(model.Backend);
+        model.CancellationToken.ThrowIfCancellationRequested();
+        var image = CopyAndValidate(model.File.Span);
         return Task.Run(() =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var models = GetModels(backend);
-            float[] embedding = ExtractEmbedding(image, "搜索照片", models.Detector, models.Recognizer, cancellationToken);
+            model.CancellationToken.ThrowIfCancellationRequested();
+            var models = GetModels(model.Backend);
+            float[] embedding = ExtractEmbedding(image, "搜索照片", model.ScoreThreshold, models.Detector, models.Recognizer, model.CancellationToken);
             string bestName = string.Empty;
-            float bestSimilarity = FaceVerificationSession.MatchThreshold;
+            float bestSimilarity = model.MatchThreshold;
             foreach (var face in faceManage)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                model.CancellationToken.ThrowIfCancellationRequested();
                 float similarity = FaceRecognizer.CosineSimilarity(embedding, face.Value);
                 if (similarity > bestSimilarity)
                 {
@@ -104,7 +82,7 @@ public class FaceSearchService
                 }
             }
             return bestName;
-        }, cancellationToken);
+        }, model.CancellationToken);
     }
 
     private static byte[] CopyAndValidate(ReadOnlySpan<byte> file)
@@ -125,15 +103,46 @@ public class FaceSearchService
     private (FaceDetector Detector, FaceRecognizer Recognizer) GetModels(string backend) =>
         backend == "cpu" ? (detector, recognizer) : vulkanModels!();
 
-    private static float[] ExtractEmbedding(byte[] file, string label, FaceDetector detector,
+    private static float[] ExtractEmbedding(byte[] file, string label, float scoreThreshold, FaceDetector detector,
         FaceRecognizer recognizer, CancellationToken cancellationToken)
     {
         var image = ImageDecoder.Decode(file, label, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        var faces = detector.Detect(image.Rgb, image.Width, image.Height);
+        var faces = detector.Detect(image.Rgb, image.Width, image.Height, scoreThreshold);
         cancellationToken.ThrowIfCancellationRequested();
         if (faces.Count != 1)
             throw new InvalidDataException($"Expected exactly one face in {label}, but detected {faces.Count}.");
         return recognizer.EmbedForVerification(image.Rgb, image.Width, image.Height, faces[0].Landmarks, cancellationToken);
     }
 }
+
+/// <summary>
+/// 人脸注册
+/// </summary>
+/// <param name="Name">名称</param>
+/// <param name="File">文件</param>
+/// <param name="Backend">cpu 或 vulkan</param>
+/// <param name="ScoreThreshold">检测置信度的下限，取值范围为 (0, 1]。</param>
+/// <param name="CancellationToken">取消令牌</param>
+public sealed record FaceRegisterModel(
+    string Name,
+    ReadOnlyMemory<byte> File,
+    string Backend,
+    float ScoreThreshold = FaceDetector.DefaultScoreThreshold,
+    CancellationToken CancellationToken = default);
+
+/// <summary>
+/// 人脸搜索
+/// </summary>
+/// <param name="Name">名称</param>
+/// <param name="File">文件</param>
+/// <param name="Backend">cpu 或 vulkan</param>
+/// <param name="ScoreThreshold">检测置信度的下限，取值范围为 (0, 1]。</param>
+/// <param name="MatchThreshold">匹配阈值，取值范围为 (0, 1]。</param>
+/// <param name="CancellationToken">取消令牌</param>
+public sealed record FaceSearchModel(
+    ReadOnlyMemory<byte> File,
+    string Backend,
+    float ScoreThreshold = FaceDetector.DefaultScoreThreshold,
+    float MatchThreshold = FaceVerificationSession.MatchThreshold,
+    CancellationToken CancellationToken = default);

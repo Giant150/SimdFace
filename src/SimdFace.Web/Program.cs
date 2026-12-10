@@ -1,11 +1,11 @@
-using System.Diagnostics;
-using System.Globalization;
-using System.Text.Json;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Net.Http.Headers;
 using SimdFace;
 using SimdFace.Imaging;
+using System.Diagnostics;
+using System.Globalization;
+using System.Text.Json;
 
 const int maxFileBytes = ImageDecoder.MaxFileBytes;
 const float defaultSamePersonThreshold = 0.68f;
@@ -32,6 +32,7 @@ var gpu = new Lazy<VulkanModels>(() =>
 });
 using var inferenceSlot = new SemaphoreSlim(1);
 var camera = new CameraVerification(detector, recognizer, gpu, modelDirectory);
+var search = new FaceSearchService(detector, recognizer, vulkanModels: () => (gpu.Value.Detector, gpu.Value.Recognizer));
 
 var app = builder.Build();
 using var browserFiles = OpenBrowserAssets(builder.Configuration["SimdFace:BrowserAssets"], app.Environment.ContentRootPath);
@@ -72,6 +73,57 @@ app.MapPost("/api/camera/{id}/cancel", async (HttpRequest request, string id) =>
     try { return camera.Cancel(id); }
     finally { inferenceSlot.Release(); }
 });
+
+app.MapPost("/api/face/register", async (HttpRequest request) =>
+{
+    string facename = request.Query.TryGetValue("name", out var _faceName) ? _faceName.ToString() : "cpu";
+    string backend = request.Query.TryGetValue("backend", out var requested) ? requested.ToString() : "cpu";
+    if (backend is not ("cpu" or "vulkan"))
+        return Results.BadRequest(new { Message = "请选择 CPU 或 Vulkan。" });
+    float score = ReadThreshold(request, "score", FaceDetector.DefaultScoreThreshold, 0);
+    if (score == 0)
+        throw new InvalidDataException("检测阈值必须大于 0。");
+    var cancellation = request.HttpContext.RequestAborted;
+    try
+    {
+        var files = await ReadFiles(request, 1, maxFileBytes, cancellation);
+        var data = new FaceRegisterModel(facename, files[0], backend, score, cancellation);
+        var result = await search.RegistAsync(data);
+        if (!result)
+            return Results.Json(new { Success = result, Message = $"{facename}注册失败，请确保图片中有且仅有一张人脸" });
+        return Results.Json(new { Success = result, Message = $"{facename}注册成功" });
+    }
+    catch (Exception error)
+    {
+        return Results.BadRequest(new { error.Message });
+    }
+});
+app.MapPost("/api/face/search", async (HttpRequest request) =>
+{
+    string backend = request.Query.TryGetValue("backend", out var requested) ? requested.ToString() : "cpu";
+    if (backend is not ("cpu" or "vulkan"))
+        return Results.BadRequest(new { Message = "请选择 CPU 或 Vulkan。" });
+    float score = ReadThreshold(request, "score", FaceDetector.DefaultScoreThreshold, 0);
+    if (score == 0)
+        throw new InvalidDataException("检测阈值必须大于 0。");
+    float threshold = ReadThreshold(request, "threshold", defaultSamePersonThreshold, 0);
+    var cancellation = request.HttpContext.RequestAborted;
+    try
+    {
+        var files = await ReadFiles(request, 1, maxFileBytes, cancellation);
+
+        var data = new FaceSearchModel(files[0], backend, score, threshold, cancellation);
+
+        var result = await search.SearchAsync(data);
+
+        return Results.Json(new { Success = !String.IsNullOrEmpty(result), Name = result });
+    }
+    catch (Exception error)
+    {
+        return Results.BadRequest(new { error.Message });
+    }
+});
+
 try
 {
     app.Run();
