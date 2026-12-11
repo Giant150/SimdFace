@@ -119,7 +119,7 @@ public class FaceSearchService
     private static byte[] CopyAndValidate(ReadOnlySpan<byte> file)
     {
         if (file.IsEmpty || file.Length > ImageDecoder.MaxFileBytes)
-            throw new InvalidDataException($"Image file must contain between 1 and {ImageDecoder.MaxFileBytes / (1024 * 1024)} MiB.");
+            throw new InvalidDataException($"图片大小只能在 1 ~ {ImageDecoder.MaxFileBytes / (1024 * 1024)} MiB.");
         return file.ToArray();
     }
 
@@ -142,7 +142,7 @@ public class FaceSearchService
         var faces = detector.Detect(image.Rgb, image.Width, image.Height, scoreThreshold);
         cancellationToken.ThrowIfCancellationRequested();
         if (faces.Count != 1)
-            throw new InvalidDataException($"Expected exactly one face in {label}, but detected {faces.Count}.");
+            throw new InvalidDataException($"{label} 图像中只应包含1个人脸，但检测到 {faces.Count} 个.");
         return recognizer.EmbedForVerification(image.Rgb, image.Width, image.Height, faces[0].Landmarks, cancellationToken);
     }
 }
