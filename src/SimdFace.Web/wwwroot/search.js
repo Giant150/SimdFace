@@ -51,13 +51,9 @@ registerForm.addEventListener('submit', async event => {
   data.append('photo', file, file.name);
   try {
     const result = await post('/api/face/register?' + query, data);
-    if (result.success) {
-      setRegisterResult('success', '注册成功', result.message || name + ' 已添加到人脸库。');
-    } else {
-      setRegisterResult('error', '注册失败', result.message || '请确保照片中恰好包含一张人脸，且该姓名尚未注册。');
-    }
+    showRegisterResult(result);
   } catch (error) {
-    setRegisterResult('error', '注册请求失败', error.message);
+    showRegisterResult(error.result || { Success: false, Message: error.message });
   } finally {
     registerSubmit.disabled = false;
   }
@@ -196,27 +192,89 @@ async function recognizeFrame(operation) {
   }
 }
 
-function showIdentity(result, elapsedMs) {
+function showRegisterResult(result) {
+  const success = getField(result, 'success') === true;
+  const message = getField(result, 'message') || (success ? '人脸注册完成。' : '注册失败，请检查图片和输入参数。');
+  setRegisterResult(success ? 'success' : 'error', success ? '注册成功' : '注册失败', message);
+  setText('register-face-count', formatCount(getField(result, 'faceCount')));
+  setText('register-elapsed', formatElapsed(getField(result, 'elapsed')));
+  setText('register-score-result', formatScore(getField(result, 'score')));
+}
+
+function showIdentity(result, latencyMs) {
   const resultPanel = byId('search-result');
-  if (result.success && result.name) {
+  const success = getField(result, 'success') === true;
+  const name = getField(result, 'name') || '';
+  const message = getField(result, 'message') || '';
+  const elapsed = formatElapsed(getField(result, 'elapsed'), latencyMs);
+  setText('search-face-count', formatCount(getField(result, 'faceCount')));
+  setText('search-elapsed', elapsed);
+  setText('search-match-value', formatScore(getField(result, 'threshold')));
+
+  if (!success) {
+    resultPanel.dataset.state = 'error';
+    setText('identity-name', '本帧识别失败');
+    setText('identity-detail', message || '未能从当前画面提取有效人脸。');
+    setCameraStatus('failed', '本帧识别失败', message || '请调整位置或光线后重试。');
+  } else if (name) {
     resultPanel.dataset.state = 'success';
-    setText('identity-name', result.name);
-    setText('identity-detail', '已匹配到已注册人员 · 本次请求 ' + elapsedMs + ' ms');
-    setCameraStatus('success', '识别成功', '当前人员：' + result.name);
+    setText('identity-name', name);
+    setText('identity-detail', message || '已匹配到已注册人员。');
+    setCameraStatus('success', '识别成功', '当前人员：' + name);
   } else {
     resultPanel.dataset.state = 'different';
     setText('identity-name', '未找到匹配人员');
-    setText('identity-detail', '请确认此人已注册，或调整同人阈值。 · ' + elapsedMs + ' ms');
+    setText('identity-detail', message && message !== '识别为：' ? message : '当前人脸未超过匹配阈值，或尚未注册。');
     setCameraStatus('running', '正在识别', '当前画面未匹配到已注册人员。');
   }
 }
 
 async function post(url, data, signal) {
   const response = await fetch(url, { method: 'POST', headers, body: data, signal });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok)
-    throw new Error(result.message || result.error?.message || (response.status === 413 ? '上传文件过大。' : '服务请求失败（HTTP ' + response.status + '）。'));
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    throw new Error('服务返回了无法解析的结果（HTTP ' + response.status + '）。');
+  }
+  if (!response.ok) {
+    const message = getField(result, 'message') || result?.error?.message ||
+      (response.status === 413 ? '上传文件过大。' : '服务请求失败（HTTP ' + response.status + '）。');
+    throw new ApiError(message, result);
+  }
+  if (!result || typeof result !== 'object')
+    throw new Error('服务返回了无效的结果格式。');
   return result;
+}
+
+class ApiError extends Error {
+  constructor(message, result) {
+    super(message);
+    this.name = 'ApiError';
+    this.result = result;
+  }
+}
+
+function getField(result, name) {
+  if (!result || typeof result !== 'object') return undefined;
+  const pascalName = name[0].toUpperCase() + name.slice(1);
+  return result[name] ?? result[pascalName];
+}
+
+function formatCount(value) {
+  const count = Number(value);
+  return Number.isInteger(count) && count >= 0 ? String(count) : '—';
+}
+
+function formatElapsed(value, fallback) {
+  const elapsed = Number(value);
+  if (Number.isFinite(elapsed) && elapsed >= 0) return elapsed + ' ms';
+  return Number.isFinite(fallback) ? fallback + ' ms' : '—';
+}
+
+function formatScore(value) {
+  const score = Number(value);
+  return Number.isFinite(score) && score > 0 ? score.toFixed(3) : '—';
 }
 
 function finish(operation) {

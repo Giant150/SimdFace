@@ -1,6 +1,8 @@
-﻿using System.Collections.Concurrent;
-using SimdFace;
+﻿using SimdFace;
 using SimdFace.Imaging;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Reflection.Emit;
 
 /// <summary>
 /// 人脸搜索与注册
@@ -36,26 +38,42 @@ public class FaceSearchService
     /// <param name="backend">请求的推理后端：<c>cpu</c> 或 <c>vulkan</c>。</param>
     /// <param name="cancellationToken">取消注册操作的令牌。</param>
     /// <returns>成功新增名称时为 <see langword="true"/>；名称已注册时为 <see langword="false"/>。</returns>
-    public Task<bool> RegistAsync(FaceRegisterModel model)
+    public Task<FaceRegisterResult> RegistAsync(FaceRegisterModel model)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(model.Name);
         ValidateBackend(model.Backend);
         model.CancellationToken.ThrowIfCancellationRequested();
-        var image = CopyAndValidate(model.File.Span);
+        var file = CopyAndValidate(model.File.Span);
         return Task.Run(() =>
         {
+            var timer = new Stopwatch();
+            timer.Start();
             model.CancellationToken.ThrowIfCancellationRequested();
-            if (faceManage.ContainsKey(model.Name))
-                return false;
             var models = GetModels(model.Backend);
-            float[] embedding = ExtractEmbedding(image, model.Name, model.ScoreThreshold, models.Detector, models.Recognizer, model.CancellationToken);
+
+            var image = ImageDecoder.Decode(file, model.Name, cancellationToken: model.CancellationToken);
             model.CancellationToken.ThrowIfCancellationRequested();
+            var faces = models.Detector.Detect(image.Rgb, image.Width, image.Height, model.ScoreThreshold);
+            model.CancellationToken.ThrowIfCancellationRequested();
+            if (faces.Count != 1)
+            {
+                timer.Stop();
+                return new FaceRegisterResult(false, faceManage.Count, timer.ElapsedMilliseconds, 0, $"{model.Name} 图像中只应包含1个人脸，但检测到 {faces.Count} 个.");
+            }
+            var face = faces[0];
+            var embedding = models.Recognizer.EmbedForVerification(image.Rgb, image.Width, image.Height, face.Landmarks, model.CancellationToken);
             if (faceManage.ContainsKey(model.Name))
             {
                 faceManage[model.Name] = embedding;
-                return true;
+                timer.Stop();
+                return new FaceRegisterResult(true, faceManage.Count, timer.ElapsedMilliseconds, face.Score, $"{model.Name} 已注册，更新完成");
             }
-            return faceManage.TryAdd(model.Name, embedding);
+            else
+            {
+                faceManage.TryAdd(model.Name, embedding);
+                timer.Stop();
+                return new FaceRegisterResult(true, faceManage.Count, timer.ElapsedMilliseconds, face.Score, $"{model.Name} 注册成功。");
+            }
         }, model.CancellationToken);
     }
 
@@ -66,8 +84,9 @@ public class FaceSearchService
     /// <returns></returns>
     public Task BatchInitAsync(FaceBatchInitModel model)
     {
+        var extension = new List<string>() { ".jpg", ".png", ".jpeg" };
         var files = Directory.GetFiles(model.Path, "*.*", SearchOption.TopDirectoryOnly)
-            .Where(f => f.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+            .Where(f => extension.Contains(Path.GetExtension(f).ToLowerInvariant()))
             .ToList();
         ValidateBackend(model.Backend);
         return Task.Run(() =>
@@ -78,8 +97,15 @@ public class FaceSearchService
                 var name = Path.GetFileNameWithoutExtension(file);
                 if (faceManage.ContainsKey(name)) continue;
                 model.CancellationToken.ThrowIfCancellationRequested();
-                var image = CopyAndValidate(File.ReadAllBytes(file));
-                float[] embedding = ExtractEmbedding(image, name, model.ScoreThreshold, models.Detector, models.Recognizer, model.CancellationToken);
+                var imgByte = CopyAndValidate(File.ReadAllBytes(file));
+                var image = ImageDecoder.Decode(imgByte, name, cancellationToken: model.CancellationToken);
+                model.CancellationToken.ThrowIfCancellationRequested();
+                var faces = models.Detector.Detect(image.Rgb, image.Width, image.Height, model.ScoreThreshold);
+                model.CancellationToken.ThrowIfCancellationRequested();
+                if (faces.Count != 1) continue;
+                var face = faces[0];
+                var embedding = models.Recognizer.EmbedForVerification(image.Rgb, image.Width, image.Height, face.Landmarks, model.CancellationToken);
+                //float[] embedding = ExtractEmbedding(image, name, model.ScoreThreshold, models.Detector, models.Recognizer, model.CancellationToken);
                 faceManage.TryAdd(name, embedding);
             }
         }, model.CancellationToken);
@@ -90,16 +116,31 @@ public class FaceSearchService
     /// <param name="backend">请求的推理后端：<c>cpu</c> 或 <c>vulkan</c>。</param>
     /// <param name="cancellationToken">取消搜索操作的令牌。</param>
     /// <returns>最高相似度达到核验阈值的名称；没有匹配项时为空字符串。</returns>
-    public Task<string> SearchAsync(FaceSearchModel model)
+    public Task<FaceSearchResult> SearchAsync(FaceSearchModel model)
     {
         ValidateBackend(model.Backend);
         model.CancellationToken.ThrowIfCancellationRequested();
-        var image = CopyAndValidate(model.File.Span);
+        var file = CopyAndValidate(model.File.Span);
         return Task.Run(() =>
         {
+            var timer = new Stopwatch();
+            timer.Start();
             model.CancellationToken.ThrowIfCancellationRequested();
             var models = GetModels(model.Backend);
-            float[] embedding = ExtractEmbedding(image, "搜索照片", model.ScoreThreshold, models.Detector, models.Recognizer, model.CancellationToken);
+            //float[] embedding = ExtractEmbedding(image, "搜索照片", model.ScoreThreshold, models.Detector, models.Recognizer, model.CancellationToken);
+
+            var image = ImageDecoder.Decode(file, "搜索照片", cancellationToken: model.CancellationToken);
+            model.CancellationToken.ThrowIfCancellationRequested();
+            var faces = models.Detector.Detect(image.Rgb, image.Width, image.Height, model.ScoreThreshold);
+            model.CancellationToken.ThrowIfCancellationRequested();
+            if (faces.Count != 1)
+            {
+                timer.Stop();
+                return new FaceSearchResult(false, string.Empty, faceManage.Count, timer.ElapsedMilliseconds, 0, $"搜索照片图像中只应包含1个人脸，但检测到 {faces.Count} 个.");
+                //throw new InvalidDataException($"图像中只应包含1个人脸，但检测到 {faces.Count} 个.");
+            }
+            var embedding = models.Recognizer.EmbedForVerification(image.Rgb, image.Width, image.Height, faces[0].Landmarks, model.CancellationToken);
+
             string bestName = string.Empty;
             float bestSimilarity = model.MatchThreshold;
             foreach (var face in faceManage)
@@ -112,7 +153,8 @@ public class FaceSearchService
                     bestName = face.Key;
                 }
             }
-            return bestName;
+            timer.Stop();
+            return new FaceSearchResult(true, bestName, faceManage.Count, timer.ElapsedMilliseconds, bestSimilarity, $"识别为：{bestName}");
         }, model.CancellationToken);
     }
 
@@ -176,9 +218,23 @@ public sealed record FaceBatchInitModel(
     CancellationToken CancellationToken = default);
 
 /// <summary>
+/// 人脸注册返回数据
+/// </summary>
+/// <param name="Success">是否成功</param>
+/// <param name="FaceCount">注册人脸数量</param>
+/// <param name="Elapsed">本次用时(毫秒)</param>
+/// <param name="Score">检测置信度</param>
+/// <param name="Message">消息</param>
+public sealed record FaceRegisterResult(
+    bool Success,
+    int FaceCount,
+    long Elapsed,
+    float Score,
+    string Message);
+
+/// <summary>
 /// 人脸搜索
 /// </summary>
-/// <param name="Name">名称</param>
 /// <param name="File">文件</param>
 /// <param name="Backend">cpu 或 vulkan</param>
 /// <param name="ScoreThreshold">检测置信度的下限，取值范围为 (0, 1]。</param>
@@ -190,3 +246,20 @@ public sealed record FaceSearchModel(
     float ScoreThreshold = FaceDetector.DefaultScoreThreshold,
     float MatchThreshold = FaceVerificationSession.MatchThreshold,
     CancellationToken CancellationToken = default);
+
+/// <summary>
+/// 人脸搜索返回数据
+/// </summary>
+/// <param name="Success">是否成功</param>
+/// <param name="Name">识别名称</param>
+/// <param name="FaceCount">注册人脸数量</param>
+/// <param name="Elapsed">本次用时(毫秒)</param>
+/// <param name="Threshold">匹配值</param>
+/// <param name="Message">消息</param>
+public sealed record FaceSearchResult(
+    bool Success,
+    string Name,
+    int FaceCount,
+    long Elapsed,
+    float Threshold,
+    string Message);

@@ -34,6 +34,11 @@
 .secondary { padding: 9px 15px; border: 1px solid var(--border); border-radius: 8px; background: #f3f6fa; color: inherit; font-weight: 650; }
 .secondary:disabled { color: #63748b; }
 .results { margin-top: 16px; }
+.results .result-content { flex: 1; min-width: 0; }
+.result-metrics { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 10px 0 0; }
+.result-metrics div { display: grid; gap: 2px; }
+.result-metrics dt { color: var(--muted); font-size: 11px; }
+.result-metrics dd { margin: 0; font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) {
   .search-shell { width: calc(100% - 28px); padding-top: 19px; }
   .search-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }

@@ -89,13 +89,11 @@ app.MapPost("/api/face/register", async (HttpRequest request) =>
         var files = await ReadFiles(request, 1, maxFileBytes, cancellation);
         var data = new FaceRegisterModel(facename, files[0], backend, score, cancellation);
         var result = await search.RegistAsync(data);
-        if (!result)
-            return Results.Json(new { Success = result, Message = $"{facename}注册失败，请确保图片中有且仅有一张人脸" });
-        return Results.Json(new { Success = result, Message = $"{facename}注册成功" });
+        return Results.Json(result);
     }
     catch (Exception error)
     {
-        return Results.BadRequest(new { error.Message });
+        return Results.BadRequest(new FaceRegisterResult(false, 0, 0, 0, error.Message));
     }
 });
 app.MapPost("/api/face/init", async (HttpRequest request) =>
@@ -137,11 +135,11 @@ app.MapPost("/api/face/search", async (HttpRequest request) =>
 
         var result = await search.SearchAsync(data);
 
-        return Results.Json(new { Success = !String.IsNullOrEmpty(result), Name = result });
+        return Results.Json(result);
     }
     catch (Exception error)
     {
-        return Results.BadRequest(new { error.Message });
+        return Results.BadRequest(new FaceSearchResult(false, string.Empty, 0, 0, 0, error.Message));
     }
 });
 

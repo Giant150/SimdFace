@@ -55,7 +55,15 @@
         </form>
         <div id="register-result" class="results" data-state="idle" role="status" aria-live="polite" aria-atomic="true">
           <div id="register-mark" class="result-mark" aria-hidden="true">◎</div>
-          <div><strong id="register-title-result">等待注册</strong><p id="register-detail">填写姓名并选择一张人脸照片。</p></div>
+          <div class="result-content">
+            <strong id="register-title-result">等待注册</strong>
+            <p id="register-detail">填写姓名并选择一张人脸照片。</p>
+            <dl class="result-metrics" aria-label="注册结果详情">
+              <div><dt>已注册人数</dt><dd id="register-face-count">—</dd></div>
+              <div><dt>推理耗时</dt><dd id="register-elapsed">—</dd></div>
+              <div><dt>检测分数</dt><dd id="register-score-result">—</dd></div>
+            </dl>
+          </div>
         </div>
       </section>
 
@@ -93,7 +101,15 @@
         </form>
         <div id="search-result" class="results" data-state="idle" aria-live="polite" aria-atomic="true">
           <div class="result-mark" aria-hidden="true">◎</div>
-          <div><strong id="identity-name">尚未识别</strong><p id="identity-detail">识别到已注册的人脸后，会在此显示姓名。</p></div>
+          <div class="result-content">
+            <strong id="identity-name">尚未识别</strong>
+            <p id="identity-detail">识别到已注册的人脸后，会在此显示姓名。</p>
+            <dl class="result-metrics" aria-label="识别结果详情">
+              <div><dt>已注册人数</dt><dd id="search-face-count">—</dd></div>
+              <div><dt>推理耗时</dt><dd id="search-elapsed">—</dd></div>
+              <div><dt>匹配值</dt><dd id="search-match-value">—</dd></div>
+            </dl>
+          </div>
         </div>
       </section>
     </div>
